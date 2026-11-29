@@ -1,18 +1,22 @@
-"""OCR long-screenshot PDFs into paragraph text (JSON per file).
-usage: python ocr.py <pdf> [<pdf> ...]  -> writes <outdir>/<stem>.json
+"""OCR long-screenshot PDFs into paragraph text (one JSON per PDF in data/ocr/).
+
+usage:
+  python tools/ocr.py <pdf> [<pdf> ...]        OCR the given files
+  python tools/ocr.py --all <source_root> [N]  OCR every PDF under source_root with N workers (default 2)
+
+Resumable: PDFs whose JSON already exists are skipped, and each JSON is written
+atomically (temp file + rename), so a crash never leaves a half-written result.
 """
-import sys, json, pathlib
-import numpy as np
-import pymupdf
-from rapidocr import RapidOCR
+import os, sys, json, pathlib, subprocess
 
 sys.stdout.reconfigure(encoding='utf-8')
-OUT = pathlib.Path(__file__).parent / 'ocr_out'
-OUT.mkdir(exist_ok=True)
-engine = RapidOCR(params={
-    'Global.use_cls': False,  # screenshots are always upright
-    'EngineConfig.onnxruntime.intra_op_num_threads': 2,
-})
+OUT = pathlib.Path(__file__).resolve().parent.parent / 'data' / 'ocr'
+OUT.mkdir(parents=True, exist_ok=True)
+engine = None
+
+
+def out_path(pdf):
+    return OUT / (pdf.parent.name + '__' + pdf.stem + '.json')
 
 
 def load_page_image(pdf):
@@ -103,18 +107,47 @@ def to_paragraphs(rows, width):
     return paras
 
 
-def main():
-    for p in sys.argv[1:]:
+def ocr_files(paths):
+    global engine, np, pymupdf
+    import numpy as np
+    import pymupdf
+    from rapidocr import RapidOCR
+    globals().update(np=np, pymupdf=pymupdf)
+    engine = RapidOCR(params={
+        'Global.use_cls': False,  # screenshots are always upright
+        'EngineConfig.onnxruntime.intra_op_num_threads': 2,
+    })
+    for p in paths:
         pdf = pathlib.Path(p)
-        out = OUT / (pdf.parent.name + '__' + pdf.stem + '.json')
+        out = out_path(pdf)
         if out.exists():
             continue
         paras = []
         for img in load_page_image(pdf):
             rows, w = ocr_image(img)
             paras += to_paragraphs(rows, w)
-        out.write_text(json.dumps({'src': str(pdf), 'paras': paras}, ensure_ascii=False, indent=1), encoding='utf-8')
-        print('done', pdf.name, len(paras))
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'src': pdf.name, 'paras': paras}, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tmp, out)
+        print('done', pdf.name, len(paras), flush=True)
+
+
+def run_all(root, n):
+    todo = [str(p) for p in sorted(pathlib.Path(root).rglob('*.pdf')) if not out_path(p).exists()]
+    print(len(todo), 'PDFs to OCR', flush=True)
+    chunks = [todo[i::n] for i in range(n)]
+    env = dict(os.environ, PYTHONIOENCODING='utf-8')
+    procs = [subprocess.Popen([sys.executable, __file__, *c], env=env) for c in chunks if c]
+    for p in procs:
+        p.wait()
+    print('all done', len(list(OUT.glob('*.json'))), flush=True)
+
+
+def main():
+    if sys.argv[1:2] == ['--all']:
+        run_all(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 2)
+    else:
+        ocr_files(sys.argv[1:])
 
 
 if __name__ == '__main__':

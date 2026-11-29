@@ -21,9 +21,10 @@ tools/                ocr.py、prepare.py、build.py
 
 ```sh
 pip install pymupdf rapidocr onnxruntime opencc-python-reimplemented
-python tools/ocr.py <pdf...>                       # PDF → OCR JSON（輸出到 tools/ocr_out/）
-python tools/prepare.py tools/ocr_out <來源資料夾>  # → data/transcripts_*.json（轉正體、對應章節）
-python tools/build.py                              # data/*.json → HTML
+python tools/ocr.py --all <來源資料夾> 2   # 所有 PDF → data/ocr/*.json（2 個 worker；已完成的會跳過）
+python tools/autosave.py 10              # 可選：每 10 分鐘把新的 OCR 結果 commit + push
+python tools/prepare.py <來源資料夾>      # data/ocr → data/transcripts_*.json（轉正體、對應章節）
+python tools/build.py                    # data/*.json → HTML
 ```
 
-只改原文、譯文或樣式時，只需執行 `build.py`。
+OCR 可隨時中斷：重跑 `ocr.py --all` 會從未完成的檔案繼續。只改原文、譯文或樣式時，只需執行 `build.py`。

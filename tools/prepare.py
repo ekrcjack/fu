@@ -1,8 +1,8 @@
 """Collect OCR output (and .docx transcripts) into data/transcripts_*.json.
 
-usage: python tools/prepare.py <ocr_out_dir> <source_root>
-  ocr_out_dir  directory with <folder>__<pdf stem>.json produced by tools/ocr.py
+usage: python tools/prepare.py <source_root>
   source_root  the folder holding 傅佩荣讲《道德经》/ and 傅佩荣讲易经/
+OCR results are read from data/ocr/ (<folder>__<pdf stem>.json, produced by tools/ocr.py).
 Text is converted from Simplified to Traditional (Taiwan) with OpenCC.
 """
 import json, re, sys, zipfile, pathlib
@@ -133,8 +133,9 @@ def yj(ocr, src):
 
 
 def main():
-    ocr, src = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    src = pathlib.Path(sys.argv[1])
     data = REPO / 'data'
+    ocr = data / 'ocr'
     data.mkdir(exist_ok=True)
     for name, fn in (('ddj', ddj), ('yj', yj)):
         items = fn(ocr, src)

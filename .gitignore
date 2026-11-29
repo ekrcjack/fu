@@ -1,2 +1,2 @@
-tools/ocr_out/
+data/ocr/*.tmp
 __pycache__/
