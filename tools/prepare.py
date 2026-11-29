@@ -46,16 +46,20 @@ def docx_paras(path):
     return out
 
 
-AD = re.compile(r'微信|加星哥|APP下载|专辑/声音|^\d\d:\d\d:\d\d/')
+AD = re.compile(r'微信|加星哥|APP下载|专辑/声音|^\d\d:\d\d:\d\d/|喜马拉雅FM|有限公司版|想听啥都有|下载喜马拉雅')
+# watermark fragments OCR'd into the middle of sentences
+WATERMARK = re.compile(r'断更微信[:：]?\s*699250|[:：]?\s*699250|得?到?喜?马拉雅知识?其?|得到喜马拉雅')
 GREETING = re.compile(r'喜马拉雅的(朋友|听友)|^我是傅佩荣')
 SENTENCE_END = tuple('。！？!?”」）)…')
+GREETING_TEXT = re.compile(r'^\s*喜马拉雅的(朋友|听友)[，,。\s]*(你们?好|您好)?[，,。！!\s]*(我是傅佩荣[。，,！!\s]*)?')
 COMMENTS = re.compile(r'^(请?收起|避免断更收起)$|^用户评论|展示条数|发表评论|\d+天前回')
 
 
 def strip_page_chrome(paras):
     """Drop Ximalaya page chrome around the lecture body: title bar, date/plays, 声音简介,
     今日题解 blurb, watermark ads, and the comment section + garbled lines at the end."""
-    paras = [p.strip() for p in paras if p.strip() and not (len(p) < 40 and AD.search(p))]
+    paras = [WATERMARK.sub('', p).strip() for p in paras]
+    paras = [p for p in paras if p and not (len(p) < 60 and AD.search(p))]
     # head: start at the greeting if present, else skip the header block
     head = next((i for i, p in enumerate(paras[:30]) if GREETING.search(p)), None)
     if head is not None:
@@ -75,7 +79,9 @@ def strip_page_chrome(paras):
         paras = paras[:-1]
     # watermark fragments glued onto the sign-off line: "…谢谢。请加微信12" / "…谢谢。避免断更"
     paras = [re.sub(r'(?<=[谢。])(请加微?信?\d*|避免断?更?|雪)$', '', p) for p in paras]
-    return paras
+    # opening greeting "喜马拉雅的朋友，你好，我是傅佩荣。" is dropped; the rest of that paragraph stays
+    paras = [GREETING_TEXT.sub('', p) for p in paras]
+    return [p for p in paras if p.strip()]
 
 
 def clean_paras(paras):
