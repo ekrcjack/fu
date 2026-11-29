@@ -52,6 +52,10 @@ WATERMARK = re.compile(r'断更微信[:：]?\s*699250|[:：]?\s*699250|得?到?�
 GREETING = re.compile(r'喜马拉雅的(朋友|听友)|^我是傅佩荣')
 SENTENCE_END = tuple('。！？!?”」）)…')
 GREETING_TEXT = re.compile(r'^\s*喜马拉雅的(朋友|听友)[，,。\s]*(你们?好|您好)?[，,。！!\s]*(我是傅佩荣[。，,！!\s]*)?')
+SIGNOFF_TEXT = re.compile(r'(我是)?傅[佩偏]?荣?[，,\s]*(谢谢|感谢|谢)(你|您)?的?(收听|聆听)?[。！!.]?\s*$'
+                          r'|(谢谢|感谢)(你|您)的?(收听|聆听)[。！!.]?\s*$'
+                          r'|我是傅[佩偏]?荣[，,]?(我们再会)?[。！!，,]?\s*$'
+                          r'|(?<=[。！!])谢谢[。！!]?\s*$|(?<=谢谢。)避[！!]?$')
 COMMENTS = re.compile(r'^(请?收起|避免断更收起)$|^用户评论|展示条数|发表评论|\d+天前回')
 
 
@@ -81,7 +85,19 @@ def strip_page_chrome(paras):
     paras = [re.sub(r'(?<=[谢。])(请加微?信?\d*|避免断?更?|雪)$', '', p) for p in paras]
     # opening greeting "喜马拉雅的朋友，你好，我是傅佩荣。" is dropped; the rest of that paragraph stays
     paras = [GREETING_TEXT.sub('', p) for p in paras]
-    return [p for p in paras if p.strip()]
+    # closing sign-off "我是傅佩荣，谢谢你的收听。" likewise (often glued after the last sentence)
+    out = []
+    for p in paras:
+        q = p
+        while True:  # "我是傅佩荣。谢谢你的收听。" needs two passes
+            r = SIGNOFF_TEXT.sub('', q).rstrip('，, ')
+            if r == q:
+                break
+            q = r
+        if q != p and q and not q.endswith(SENTENCE_END):
+            q += '。'
+        out.append(q)
+    return [p for p in out if p.strip()]
 
 
 def clean_paras(paras):
