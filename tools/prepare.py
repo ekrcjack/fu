@@ -46,9 +46,41 @@ def docx_paras(path):
     return out
 
 
+AD = re.compile(r'微信|加星哥|APP下载|专辑/声音|^\d\d:\d\d:\d\d/')
+GREETING = re.compile(r'喜马拉雅的(朋友|听友)|^我是傅佩荣')
+SENTENCE_END = tuple('。！？!?”」）)…')
+COMMENTS = re.compile(r'^(请?收起|避免断更收起)$|^用户评论|展示条数|发表评论|\d+天前回')
+
+
+def strip_page_chrome(paras):
+    """Drop Ximalaya page chrome around the lecture body: title bar, date/plays, 声音简介,
+    今日题解 blurb, watermark ads, and the comment section + garbled lines at the end."""
+    paras = [p.strip() for p in paras if p.strip() and not (len(p) < 40 and AD.search(p))]
+    # head: start at the greeting if present, else skip the header block
+    head = next((i for i, p in enumerate(paras[:30]) if GREETING.search(p)), None)
+    if head is not None:
+        paras = paras[head:]
+    else:
+        mark = next((i for i, p in enumerate(paras[:15]) if p.startswith(('今日题解', '声音简介'))), None)
+        if mark is not None:
+            i = mark + 1
+            while i < len(paras) and (len(paras[i]) <= 14 or '一起收听' in paras[i]):
+                i += 1
+            paras = paras[i:]
+    # tail: the comment section starts at 收起 / 用户评论 / 展示条数 / "N天前回复"
+    cut = next((i for i, p in enumerate(paras) if i >= 5 and COMMENTS.search(p)), None)
+    if cut is not None:
+        paras = paras[:cut]
+    while paras and len(paras[-1]) < 50 and not paras[-1].endswith(SENTENCE_END):
+        paras = paras[:-1]
+    # watermark fragments glued onto the sign-off line: "…谢谢。请加微信12" / "…谢谢。避免断更"
+    paras = [re.sub(r'(?<=[谢。])(请加微?信?\d*|避免断?更?|雪)$', '', p) for p in paras]
+    return paras
+
+
 def clean_paras(paras):
     out = []
-    for p in paras:
+    for p in strip_page_chrome(paras):
         p = p.strip()
         if not p:
             continue
@@ -117,9 +149,9 @@ def yj(ocr, src):
             name = re.sub(r'^\d+\s*', '', folder.name).replace('卦', '').replace('习', '')
             assert YJ_NAMES[hexn - 1] == name, (folder.name, YJ_NAMES[hexn - 1])
         for f in sorted(folder.glob('*.pdf')):
-            m = re.match(r'^(\D*?)(\d+)?[\s_]*(.*)$', f.stem)
-            ep = int(m.group(2)) if m.group(2) else 0
-            title = m.group(3).strip(' _') if m.group(2) else f.stem
+            m = re.match(r'^(\D*?)(\d+)[\s_]*(.*)$', f.stem)  # 遁卦01 _ 标题 / 关键词03  标题
+            ep = int(m.group(2)) if m else 0
+            title = m.group(3).strip(' _') if m else f.stem
             if title.startswith('发刊词'):
                 title = title.split('：', 1)[-1]
             j = ocr / f'{folder.name}__{f.stem}.json'
